@@ -53,7 +53,7 @@ const CLAIM_SECRET = process.env.CLAIM_SECRET || '';
 // Receiver identity is code-controlled to prevent host environment drift.
 const CK_RECEIVER_ADDRESS = LOCKED_RECEIVER;
 const CK_ENABLE_MAINNET = process.env.CK_ENABLE_MAINNET === 'true';
-const X402_FACILITATOR_URL = process.env.X402_FACILITATOR_URL || 'https://x402.org/facilitator';
+const X402_FACILITATOR_URL = process.env.X402_FACILITATOR_URL || 'https://facilitator.payai.network';
 const MACHINE_COMMERCE_FILE = process.env.MACHINE_COMMERCE_FILE || path.join(HERE,'data','machine_commerce.json');
 const KENNEKARTE_SECRET = process.env.CK_KENNEKARTE_HMAC_SECRET || CLAIM_SECRET;
 const CK_EXPOSE_LEGACY_TOOLS = process.env.CK_EXPOSE_LEGACY_TOOLS === 'true';
@@ -98,6 +98,9 @@ const machineCommerce = KENNEKARTE_SECRET.length >= 32 ? createMachineCommerce({
   mainnetEnabled:CK_ENABLE_MAINNET,
   publicBaseUrl:PUBLIC_BASE_URL,
   facilitatorUrl:X402_FACILITATOR_URL,
+  rpcUrl:process.env.CK_BASE_RPC_URL||process.env.BASE_RPC_URL,
+  fallbackRpcUrl:process.env.CK_BASE_RPC_FALLBACK_URL||process.env.BASE_RPC_FALLBACK_URL,
+  minConfirmations:process.env.CK_ONCHAIN_MIN_CONFIRMATIONS,
   kennekarteSecret:KENNEKARTE_SECRET,
   onPaymentLifecycleEvent:event=>ckObservePaymentLifecycle(event),
   executionDependencies:{execute:({capabilityName,input})=>capabilityName==='xkey.validate'?runXkeyDirectValidation(input):undefined}
@@ -230,8 +233,8 @@ const PROVIDER_PROFILE=Object.freeze({
   id:'crossingkey-intelligence',name:'CrossingKey Intelligence',operator_handle:'crossingkey_',
   motto:'intelligence is the standard.',interface:'machine-commerce',endpoint:'/mcp',
   protocol:'MCP Streamable HTTP',
-  commerce_model:'discover -> understand -> evaluate -> trust -> price -> authorize -> pay -> execute',
-  discovery_policy:'Offer and capability metadata are readable before payment. Valuable execution and delivery remain gated.',
+  commerce_model:'discover -> price -> challenge (402) -> pay -> settle -> execute -> receipt',
+  discovery_policy:'Offer and capability metadata are readable before payment. Paid execution follows verified x402 settlement; non-financial delivery and integrity gates remain enforced.',
   currency:'USD',payment_rails:['stripe_payment_links','x402_base_usdc'],legacy_compatibility_rails:['prepaid_request_credits'],
   human_sites:['https://www.crossingkeyintelligence.com','https://shop.crossingkeyintelligence.com'],
   machine_site:'https://mcp.crossingkeyintelligence.com/mcp'
@@ -304,8 +307,8 @@ function discoveryOfferList({query,limit,offset=0}) {
     access:item.access,
     price:item.price,
     fulfillment:'paid_capability',
-    requirements:['Explicit human authorization is required before payment or execution.'],
-    next_action:'run_requirements_check_then_cost_estimate'
+    requirements:['A funded agent wallet and a valid signed x402 v2 payment payload are required at execution.'],
+    next_action:'call_paid_capability_then_retry_with_x402_payment'
   }));
   const matches=[...offers,...capabilities].filter(item=>matchesQuery(item,query));
   const page=matches.slice(offset,offset+limit);
@@ -315,7 +318,7 @@ function discoveryOfferList({query,limit,offset=0}) {
 function discoveryRequirements(item_id) {
   const found=findPublicItem(item_id);
   if(!found) return {item_id,found:false,requirements:['Unknown public offer or capability.'],payment_required:false};
-  return {item_id,found:true,type:found.type,requirements:found.value.requirements||['Explicit human authorization is required before payment or execution.'],payment_required:found.value.access!=='free',delivery_ready:found.value.delivery_ready??null};
+  return {item_id,found:true,type:found.type,requirements:found.value.requirements||['A funded agent wallet and valid signed x402 v2 payment are required at execution.'],payment_required:found.value.access!=='free',delivery_ready:found.value.delivery_ready??null};
 }
 
 function discoveryCost(item_id) {
@@ -336,7 +339,7 @@ function discoveryPreflight(item_id) {
   const preview=discoveryPreview(item_id);
   const deliveryBlocked=Boolean(requirements.type==='offer'&&requirements.delivery_ready===false&&requirements.item_id&&findPublicItem(item_id)?.value.kind==='digital');
   const ready=Boolean(requirements.found&&cost.found&&preview.found&&!deliveryBlocked);
-  return {item_id,state:ready?'READY_FOR_HUMAN_AUTHORIZATION':'NOT_READY',requirements_satisfied:ready,authorization_required:true,payment_started:false,execution_started:false,entitlement_created:false,receipt_created:false,reason:ready?'All non-financial checks passed; stop for explicit human authorization.':'One or more non-financial requirements are not satisfied.',checks:{requirements,cost,preview}};
+  return {item_id,state:ready?'READY_FOR_X402_PAYMENT':'NOT_READY',payment_mode:'autonomous_x402',requirements_satisfied:ready,authorization_required:false,payment_started:false,execution_started:false,entitlement_created:false,receipt_created:false,reason:ready?'Non-financial requirements passed. The paid tool will issue a 402 challenge and execute after verified settlement.':'One or more non-financial requirements are not satisfied.',checks:{requirements,cost,preview}};
 }
 // schemas describe the success-path structuredContent only.
 const DISCOVERY_OUTPUT_SCHEMAS = {
@@ -344,7 +347,7 @@ const DISCOVERY_OUTPUT_SCHEMAS = {
     provider: z.object({}).passthrough(),
     sequence: z.array(z.string()),
     manifest: z.object({}).passthrough(),
-    stopBeforePayment: z.literal(true)
+    payment_mode: z.literal('autonomous_x402')
   }),
   'offers.list': z.object({
     offers: z.array(z.object({ id: z.string() }).passthrough()),
@@ -380,7 +383,7 @@ const DISCOVERY_OUTPUT_SCHEMAS = {
     item_id: z.string(),
     state: z.string(),
     requirements_satisfied: z.boolean(),
-    authorization_required: z.boolean(),
+    payment_mode: z.string(),
     payment_started: z.boolean(),
     execution_started: z.boolean(),
     entitlement_created: z.boolean(),
@@ -1579,14 +1582,12 @@ const DISCOVERY_GUIDE_TEXT = [
   '5. result.preview — result shape only; paid output is never revealed here.',
   '6. execution.preflight — final no-charge decision point.',
   '7. credits.options — legacy-credit compatibility status; new credit sales are disabled.',
-  'Then STOP. Human authorization is required before any purchase, signing,',
-  'transfer, spending, entitlement creation, or paid execution.',
+  'Then invoke the paid tool. On a 402 challenge, the funded agent wallet signs the exact requirement and retries with _meta["x402/payment"]. Successful settlement returns _meta["x402/payment-response"].',
   '',
   'Marketplace capabilities: use marketplace.describe, then capability.search',
   'or catalog.list for active public capabilities, capability.get for one',
   'capability, and commerce.quote for the authoritative price breakdown.',
-  'Paid marketplace execution is capability.purchase with a prior human',
-  'approval, a buyer idempotency key, and verified x402 payment.',
+  'Paid marketplace execution is capability.purchase with a buyer idempotency key and verified x402 payment; no separate human approval envelope is required.',
   '',
   'These are guidance only. Server-side authorization, payment, entitlement,',
   'receipt, replay, idempotency, and receiver-only controls are authoritative.'
@@ -1609,9 +1610,9 @@ function capabilityInstructions(name) {
       '2. cost.estimate {item_id} — confirm the exact price.',
       '3. result.preview {item_id} — confirm the result shape.',
       '4. execution.preflight {item_id} — final no-charge check.',
-      '5. Obtain HUMAN AUTHORIZATION.',
+      '5. Ensure the configured agent wallet is funded and permitted to spend the quoted amount.',
           `6. Call the ${name} MCP tool — it returns a native x402 v2 PaymentRequired challenge without spending.`,
-          '7. After authorization, retry the same MCP tool call with the PaymentPayload',
+          '7. Retry the same MCP tool call with the signed PaymentPayload',
           '   in _meta["x402/payment"]. Non-native clients may use the HTTP fallback.',
           '8. Expect settlement evidence in _meta["x402/payment-response"] and a result',
           '   with purchase and receipt references. Verify the receipt before treating it as final.'
@@ -1622,7 +1623,7 @@ function capabilityInstructions(name) {
       '',
       '1. requirements.check {item_id} — confirm prerequisites.',
       '2. cost.estimate {item_id} — confirm the price.',
-      '3. Obtain HUMAN AUTHORIZATION before any purchase.',
+      '3. Confirm delivery readiness and integrity before any paid order.',
       '4. Purchase via the advertised checkout; this MCP server never charges.'
     );
   }
@@ -1639,15 +1640,11 @@ const COMMERCE_POLICY_TEXT = [
   'carry _meta["x402/payment"] and return _meta["x402/payment-response"]. HTTP',
   'x402 v1/v2 remains a compatibility fallback. Legacy credit redemption is separately named and never charges x402.',
   '',
-  'Receiver-only: CrossingKey never initiates spending. Payment happens only',
-  'after explicit human authorization, via Stripe payment links or x402',
+  'Receiver-only: CrossingKey never initiates spending from the seller wallet. A buyer agent with its own funded wallet signs the x402 payment payload and submits it via the native MCP metadata or HTTP fallback. Stripe checkout remains a separate human checkout rail. Payment happens via x402',
   'USDC on Base (Sepolia by',
   'default; mainnet only when the operator enables it).',
   '',
-  'Human authorization: required before any purchase, signing, transfer,',
-  'spending, entitlement creation, or paid execution. Marketplace purchases',
-  'additionally require a prior buyer-bound human approval that names the',
-  'exact capability, input, idempotency key, and quote.',
+  'Autonomous x402: paid execution proceeds when the buyer agent supplies a valid signed payment matching the exact capability price, network, USDC asset, and locked receiver. No separate human-approval envelope is required. Non-financial readiness checks remain mandatory.',
   '',
   'Idempotency and replay: every paid call needs a buyer-generated',
   'idempotency key (8-160 chars). Retrying with the same key returns the',
@@ -1691,12 +1688,12 @@ function makeMcpServer(authContext=null,marketplaceContext=()=>null,rateKey='ano
       return mcpError('discovery_failed','Discovery failed unexpectedly.','Retry the same call; if this persists, the operator should check the server data files.');
     }
   });
-  discoveryTool('provider.describe',z.object({}).strict(),'FREE read-only provider and commerce policy discovery. Use this before selecting an offer or capability.',()=>({provider:PROVIDER_PROFILE,sequence:FREE_DISCOVERY_TOOL_NAMES,manifest:MCP_TOOL_MANIFEST,stopBeforePayment:true}));
+  discoveryTool('provider.describe',z.object({}).strict(),'FREE read-only provider and commerce policy discovery. Use this before selecting an offer or capability.',()=>({provider:PROVIDER_PROFILE,sequence:FREE_DISCOVERY_TOOL_NAMES,manifest:MCP_TOOL_MANIFEST,payment_mode:'autonomous_x402'}));
   discoveryTool('offers.list',discoveryQuerySchema,'FREE read-only public offer and capability discovery. This tool never starts payment or execution.',discoveryOfferList);
   discoveryTool('requirements.check',discoveryItemSchema,'FREE read-only requirements check. This tool never authorizes or starts payment or execution.',({item_id})=>discoveryRequirements(item_id));
   discoveryTool('cost.estimate',discoveryItemSchema,'FREE read-only cost estimate. This tool never creates checkout, reserves funds, or contacts a facilitator.',({item_id})=>discoveryCost(item_id));
   discoveryTool('result.preview',discoveryItemSchema,'FREE read-only result-shape preview. This tool never executes a capability or creates an entitlement or receipt.',({item_id})=>discoveryPreview(item_id));
-  discoveryTool('execution.preflight',discoveryItemSchema,'FREE read-only execution preflight. Returns READY_FOR_HUMAN_AUTHORIZATION only; it never authorizes, purchases, settles, executes, or creates records.',({item_id})=>discoveryPreflight(item_id));
+  discoveryTool('execution.preflight',discoveryItemSchema,'FREE read-only execution preflight. Returns READY_FOR_X402_PAYMENT when non-financial requirements pass; it never spends or executes during preflight.',({item_id})=>discoveryPreflight(item_id));
 
   discoveryTool('credits.options',z.object({}).strict(),'FREE read-only legacy credit compatibility status. New prepaid-credit sales are disabled in v4; historical paid credits remain redeemable through a separate compatibility path.',()=>({packs:[],legacy_redemption:'separate_compatibility_path',new_sales_enabled:false,free:true,payment_started:false}));
 
