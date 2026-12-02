@@ -53,7 +53,7 @@ const CLAIM_SECRET = process.env.CLAIM_SECRET || '';
 // Receiver identity is code-controlled to prevent host environment drift.
 const CK_RECEIVER_ADDRESS = LOCKED_RECEIVER;
 const CK_ENABLE_MAINNET = process.env.CK_ENABLE_MAINNET === 'true';
-const X402_FACILITATOR_URL = process.env.X402_FACILITATOR_URL || 'https://x402.org/facilitator';
+const X402_FACILITATOR_URL = process.env.X402_FACILITATOR_URL || 'https://facilitator.payai.network';
 const MACHINE_COMMERCE_FILE = process.env.MACHINE_COMMERCE_FILE || path.join(HERE,'data','machine_commerce.json');
 const KENNEKARTE_SECRET = process.env.CK_KENNEKARTE_HMAC_SECRET || CLAIM_SECRET;
 const CK_EXPOSE_LEGACY_TOOLS = process.env.CK_EXPOSE_LEGACY_TOOLS === 'true';
@@ -94,7 +94,7 @@ if(JSON.stringify(catalogX402Names)!==JSON.stringify(machineX402Names)){
 const machineCommerce = KENNEKARTE_SECRET.length >= 32 ? createMachineCommerce({
   dataFile:MACHINE_COMMERCE_FILE,
   receiver:CK_RECEIVER_ADDRESS,
-  network:CK_ENABLE_MAINNET?'eip155:8453':'eip155:84532',
+  network:'eip155:8453',
   mainnetEnabled:CK_ENABLE_MAINNET,
   publicBaseUrl:PUBLIC_BASE_URL,
   facilitatorUrl:X402_FACILITATOR_URL,
