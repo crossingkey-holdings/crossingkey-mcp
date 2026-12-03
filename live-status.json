@@ -22,7 +22,7 @@
     "chain": "Base",
     "asset": "USDC",
     "contract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    "receiver": "0x1cc1c0576874b30b0ba014abb93c0768a3fa1cb4",
+    "receiver": "0x93bdf0bf722e4977fefb866e31782d53d2152d41",
     "mainnetEnabled": true,
     "walletMode": "receiver-only"
   },
