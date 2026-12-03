@@ -22,7 +22,7 @@ Agent-native MCP for governed commerce, x402 payments, paid capabilities, and ve
 
 **Production payment status**
 
-The live `/.well-known/x402` endpoint still advertises `0x2381A81818E0FdCBe36c901e52dD87472ceE6a32`, while the canonical source receiver is `0x1cc1c0576874b30b0ba014abb93c0768a3fa1cb4`. Paid execution must remain blocked for buyers until the production host is reconciled and a fresh unpaid challenge advertises the canonical receiver.
+The live `/.well-known/x402` endpoint still advertises `0x2381A81818E0FdCBe36c901e52dD87472ceE6a32`, while the canonical source receiver is `0x93bdf0bf722e4977fefb866e31782d53d2152d41`. Paid execution must remain blocked for buyers until the production host is reconciled and a fresh unpaid challenge advertises the canonical receiver.
 
 The source release is `5.0.1`. A healthy `/health` response does not prove the payment configuration is current.
 
@@ -205,7 +205,7 @@ CrossingKey supports governed machine-payment infrastructure including:
 - idempotent execution
 - replay protection
 
-The canonical Base mainnet USDC receiving address is `0x1cc1c0576874b30b0ba014abb93c0768a3fa1cb4`. It is code-controlled and cannot be silently overridden by host environment variables.
+The canonical Base mainnet USDC receiving address is `0x93bdf0bf722e4977fefb866e31782d53d2152d41`. It is code-controlled and cannot be silently overridden by host environment variables.
 
 The CrossingKey seller wallet boundary is **receiver-only**.
 
