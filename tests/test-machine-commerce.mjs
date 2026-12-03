@@ -58,5 +58,5 @@ const disabled=createMachineCommerce({...options,dataFile:path.join(tmp,'disable
 const disabledExpected=disabled.paymentRequired('artifact.integrity_manifest',2);
 const disabledAccepted=JSON.parse(Buffer.from(disabledExpected.headers['PAYMENT-REQUIRED'],'base64').toString('utf8')).accepts[0];
 const disabledPayload={x402Version:2,accepted:disabledAccepted,payload:{signature:'0xdisabled',authorization:{...auth,nonce:`0x${'c'.repeat(64)}`}},extensions:{}};
-await assert.rejects(()=>disabled.invoke({capabilityName:'artifact.integrity_manifest',input:{artifacts:[{name:'x',content:'x'}]},idempotencyKey:'mainnet-disabled',paymentPayload:disabledPayload}),/mainnet is disabled/);
+await assert.rejects(()=>disabled.invoke({capabilityName:'artifact.integrity_manifest',input:{artifacts:[{name:'x',content:'x'}]},idempotencyKey:'mainnet-disabled',paymentPayload:disabledPayload}),/Base mainnet payments are disabled/);
 console.log('PASS machine-commerce Base mainnet v1/v2, Sepolia rejection, settlement gate, entitlement, Kennekarte, receipt binding, replay, idempotency, mainnet opt-in');
