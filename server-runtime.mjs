@@ -1252,7 +1252,7 @@ app.get('/llms.txt', (_req, res) => {
     '## Payment network',
     '- Base mainnet: eip155:8453',
     '- Asset: USDC',
-    '- Canonical source receiver: 0x1cc1c0576874b30b0ba014abb93c0768a3fa1cb4',
+    '- Canonical source receiver: 0x93bdf0bf722e4977fefb866e31782d53d2152d41',
     '- Verify the live PAYMENT-REQUIRED challenge before paying.',
     ''
   ].join('\n'));
