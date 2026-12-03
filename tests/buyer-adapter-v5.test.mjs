@@ -10,7 +10,7 @@ import {
 } from "../clients/x402-buyer/src/index.mjs";
 
 const ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-const RECEIVER = "0x15a879AEAb30A23f951dbF9d6e706f2Df893ed7B";
+const RECEIVER = "0x93bdf0bf722e4977fefb866e31782d53d2152d41";
 const challenge = {
   x402Version: 2,
   accepts: [{ scheme: "exact", network: "eip155:8453", asset: ASSET, payTo: RECEIVER, amount: "10000", maxTimeoutSeconds: 60 }]
