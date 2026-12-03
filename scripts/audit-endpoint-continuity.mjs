@@ -10,7 +10,7 @@ const PUBLIC_BASE = String(process.env.CK_PUBLIC_BASE || 'https://mcp.crossingke
 const LEGACY_ROOT = path.resolve(process.env.CK_LEGACY_ROOT || '/home/founder/Downloads/crossingkey_developer_revenue_app');
 const OUTPUT_JSON = path.resolve(process.env.CK_ENDPOINT_INVENTORY_JSON || 'release-evidence/v4-public-endpoint-inventory.json');
 const OUTPUT_MD = path.resolve(process.env.CK_ENDPOINT_MARKETPLACE_MD || 'release-evidence/v4-public-endpoint-marketplace.md');
-const EXPECTED_RECEIVER = '0x1cc1c0576874b30b0ba014abb93c0768a3fa1cb4';
+const EXPECTED_RECEIVER = '0x93bdf0bf722e4977fefb866e31782d53d2152d41';
 const EXPECTED_ASSET = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const EXPECTED_NETWORK = 'eip155:8453';
 const NAMED_LEGACY_ENDPOINTS = new Set(['hash.encode','secret.scan','pii.scan','json.repair','prompt.audit']);
@@ -246,7 +246,7 @@ const marketplaceLines = [
   '| --- | --- | --- | --- | ---: | --- |',
   ...endpoints.map(endpoint => `| ${endpoint.classification} | \`${endpoint.capability}\` | ${endpoint.method} | ${endpoint.public_url} | $${endpoint.current_price?.amount_usd ?? 'UNKNOWN'} USDC | ${endpoint.public_hostname_verification ?? 'UNVERIFIED'} |`),
   '',
-  'Shared payment contract: x402 v2; Base mainnet `eip155:8453`; Base USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`; receiver `0x15a879AEAb30A23f951dbF9d6e706f2Df893ed7B`.',
+  'Shared payment contract: x402 v2; Base mainnet `eip155:8453`; Base USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`; receiver `0x93bdf0bf722e4977fefb866e31782d53d2152d41`.',
   '',
   'The current public hostname still serves v3.0.1. Therefore new v4 endpoints may be locally verified at staging but are not independently public-v4 verified until an approved cutover and readback. A valid unpaid 402 is a challenge, not a payment failure or buyer abandonment.',
   '',
